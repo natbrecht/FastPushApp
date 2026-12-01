@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pre-API-26 fallback (minSdk 24): the adaptive icon flattened, showing only its 72-dp
+     visible area so it looks the same as on newer launchers. API 26+ uses drawable-anydpi-v26. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+
+    <path
+        android:pathData="M0,0h72v72h-72z"
+        android:fillColor="#FF050401" />
+
+    <group
+        android:translateX="-18"
+        android:translateY="-18">
+        <path
+            android:pathData="M54,27 A27,27 0 1,1 27,54"
+            android:strokeWidth="4.2"
+            android:strokeLineCap="round">
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:startX="27"
+                    android:startY="27"
+                    android:endX="81"
+                    android:endY="81"
+                    android:type="linear">
+                    <item android:offset="0.0" android:color="#FFFFF3B0" />
+                    <item android:offset="0.5" android:color="#FFFFD700" />
+                    <item android:offset="1.0" android:color="#FFB8860B" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <path
+            android:pathData="M54,67 L54,41 M43.5,51.5 L54,41 L64.5,51.5"
+            android:strokeWidth="5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round">
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:startX="40"
+                    android:startY="36"
+                    android:endX="68"
+                    android:endY="72"
+                    android:type="linear">
+                    <item android:offset="0.0" android:color="#FFFFF3B0" />
+                    <item android:offset="0.5" android:color="#FFFFD700" />
+                    <item android:offset="1.0" android:color="#FFE6B422" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+</vector>

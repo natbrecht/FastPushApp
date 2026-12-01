@@ -1,0 +1,41 @@
+# Gradle / Android / Kotlin
+.gradle/
+.kotlin/
+build/
+**/build/
+local.properties
+.idea/
+*.iml
+.cxx/
+.externalNativeBuild/
+captures/
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+
+# Secrets & certificates
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Local runtime configs & logs (contain tokens, IPs, and device serials)
+WindowsApp/quickpush_config.json
+WindowsApp/quickpush_daemon.log
+WindowsApp/slimmer/slimmer_config.json
+AndroidApp/local_presets.json
+*.log

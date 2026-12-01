@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shared launcher background with GymFood / Tvaroh Terminal / Superidos. -->
+    <color name="launcher_bg">#050401</color>
+</resources>

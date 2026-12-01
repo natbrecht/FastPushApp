@@ -1,0 +1,1252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>QuickPush</title>
+<style>
+  :root {
+    --gold-light: #FFF5BD;
+    --gold-main: #FFD700;
+    --gold-deep: #E6B422;
+    --gold-dark: #B8860B;
+    --text-hi: #FFF6D6;
+    --text-mid: #EAD79B;
+    --text-lo: #B5A270;
+    --error: #FF6B57;
+    --error-soft: #FFB4A8;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent !important;
+    color: var(--text-hi);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body.idle,
+  body.idle * {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  /* Transparent gutter so the floating pill's soft drop shadow never clips */
+  .stage {
+    width: 100%;
+    height: 100%;
+    padding: 14px 16px 18px 16px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    background: transparent;
+  }
+
+  .pill {
+    width: 100%;
+    border-radius: 999px;
+    padding: 10px 13px 10px 11px;
+    background:
+      radial-gradient(circle at 12% 50%, rgba(255, 215, 0, 0.10) 0%, rgba(255, 215, 0, 0) 46%),
+      linear-gradient(180deg, rgba(16, 13, 6, 0.98) 0%, rgba(6, 6, 5, 0.99) 100%);
+    box-shadow:
+      0 10px 26px rgba(0, 0, 0, 0.68),
+      0 2px 8px rgba(0, 0, 0, 0.50),
+      0 0 0 1px rgba(255, 215, 0, 0.22),
+      inset 0 1px 0 rgba(255, 245, 189, 0.16);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    transform-origin: 50% 50%;
+    transform: scale(1);
+    opacity: 1;
+    transition: border-radius 0.18s ease, box-shadow 0.18s ease, transform 0.24s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.22s ease;
+  }
+
+  .pill.collapsing {
+    transform: scale(0.32, 0.55);
+    opacity: 0;
+  }
+
+  .pill.expanded {
+    border-radius: 28px;
+    padding: 11px 14px 12px 12px;
+  }
+
+  .pill.state-finished {
+    box-shadow:
+      0 10px 26px rgba(0, 0, 0, 0.68),
+      0 2px 8px rgba(0, 0, 0, 0.50),
+      0 0 0 1px rgba(255, 215, 0, 0.42),
+      inset 0 1px 0 rgba(255, 245, 189, 0.22);
+  }
+
+  .pill.state-failed {
+    background:
+      radial-gradient(circle at 12% 50%, rgba(255, 107, 87, 0.13) 0%, rgba(255, 107, 87, 0) 48%),
+      linear-gradient(180deg, rgba(20, 10, 9, 0.98) 0%, rgba(7, 5, 5, 0.99) 100%);
+    box-shadow:
+      0 10px 26px rgba(0, 0, 0, 0.70),
+      0 2px 8px rgba(0, 0, 0, 0.50),
+      0 0 0 1px rgba(255, 107, 87, 0.42),
+      inset 0 1px 0 rgba(255, 180, 168, 0.16);
+  }
+
+  .main-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  /* Circular loader well */
+  .loader-well {
+    width: 50px;
+    height: 50px;
+    border-radius: 999px;
+    background: rgba(20, 15, 4, 0.95);
+    border: 1px solid rgba(255, 215, 0, 0.22);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .pill.state-failed .loader-well {
+    background: rgba(28, 12, 10, 0.95);
+    border-color: rgba(255, 107, 87, 0.32);
+  }
+
+  #loaderCanvas {
+    width: 40px;
+    height: 40px;
+    display: block;
+  }
+
+  /* Center telemetry stack */
+  .info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .top-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .title-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .title-text {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-hi);
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .route-chip {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    padding: 1.5px 7px;
+    border-radius: 999px;
+    background: rgba(255, 215, 0, 0.14);
+    color: var(--gold-main);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .route-chip.hidden {
+    display: none;
+  }
+
+  .percent-text {
+    font-size: 14.5px;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    background: linear-gradient(135deg, var(--gold-light) 0%, var(--gold-main) 50%, var(--gold-deep) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .pill.state-failed .percent-text {
+    background: none;
+    color: var(--error);
+    font-size: 12.5px;
+  }
+
+  .pill.state-cancelled .percent-text {
+    background: none;
+    color: var(--text-lo);
+    font-size: 12.5px;
+  }
+
+  /* Slim glowing gold capsule progress bar */
+  .bar-track {
+    width: 100%;
+    height: 5px;
+    border-radius: 999px;
+    background: rgba(34, 26, 7, 0.95);
+    overflow: hidden;
+    position: relative;
+  }
+
+  .bar-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--gold-light) 0%, var(--gold-main) 55%, var(--gold-deep) 100%);
+    box-shadow: 0 0 8px rgba(255, 215, 0, 0.35);
+    transition: width 0.14s linear;
+  }
+
+  .bar-fill.indeterminate {
+    width: 38% !important;
+    position: absolute;
+    left: 0;
+    top: 0;
+    animation: slideBar 1.3s ease-in-out infinite;
+    transition: none;
+  }
+
+  .pill.state-failed .bar-fill {
+    background: linear-gradient(90deg, var(--error-soft), var(--error));
+    box-shadow: none;
+  }
+
+  @keyframes slideBar {
+    0% { transform: translateX(-115%); }
+    100% { transform: translateX(300%); }
+  }
+
+  .meta-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+    min-width: 0;
+  }
+
+  .meta-left {
+    color: var(--text-lo);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+
+  .meta-right {
+    color: var(--text-mid);
+    font-weight: 500;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* Right action controls */
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .icon-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    background: rgba(255, 255, 255, 0.05);
+    color: rgba(255, 246, 214, 0.62);
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
+  }
+
+  .icon-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: var(--text-hi);
+  }
+
+  .icon-btn.cancel-btn:hover {
+    background: rgba(255, 107, 87, 0.22);
+    border-color: rgba(255, 107, 87, 0.55);
+    color: var(--error-soft);
+  }
+
+  .icon-btn:active,
+  .pill-btn:active {
+    transform: scale(0.95);
+  }
+
+  .pill-btn {
+    height: 28px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: none;
+    background: linear-gradient(135deg, var(--gold-light) 0%, var(--gold-main) 55%, var(--gold-deep) 100%);
+    color: #080602;
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: filter 0.14s ease, transform 0.08s ease;
+  }
+
+  .pill-btn:hover {
+    filter: brightness(1.08);
+  }
+
+  /* Dual-target sub-pills (S23 + Tab S8) */
+  .targets {
+    margin-top: 9px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.09);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+  }
+
+  .targets.hidden {
+    display: none;
+  }
+
+  .t-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: rgba(22, 17, 6, 0.9);
+    border: 1px solid rgba(255, 215, 0, 0.14);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    min-width: 0;
+  }
+
+  .t-name {
+    color: var(--text-hi);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .t-track {
+    flex: 1;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.75);
+    overflow: hidden;
+    min-width: 24px;
+  }
+
+  .t-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--gold-light), var(--gold-main));
+    transition: width 0.15s linear;
+  }
+
+  .t-fill.failed {
+    background: var(--error);
+  }
+
+  .t-meta {
+    color: var(--text-lo);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .t-meta.done {
+    color: var(--gold-main);
+    font-weight: 700;
+  }
+
+  .t-meta.failed {
+    color: var(--error);
+    font-weight: 600;
+  }
+
+  /* Error banner (expanded pill) */
+  .error-line {
+    margin-top: 8px;
+    padding-top: 7px;
+    border-top: 1px solid rgba(255, 107, 87, 0.22);
+    font-size: 11px;
+    line-height: 1.3;
+    color: var(--error-soft);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .error-line.hidden {
+    display: none;
+  }
+</style>
+</head>
+<body class="idle">
+  <div class="stage">
+    <div id="pill" class="pill">
+      <div class="main-row">
+        <div class="loader-well pywebview-drag-region">
+          <canvas id="loaderCanvas"></canvas>
+        </div>
+
+        <div class="info pywebview-drag-region">
+          <div class="top-line pywebview-drag-region">
+            <div class="title-group pywebview-drag-region">
+              <span id="titleText" class="title-text pywebview-drag-region">To S23</span>
+              <span id="routeChip" class="route-chip hidden">USB</span>
+            </div>
+            <span id="percentText" class="percent-text">0%</span>
+          </div>
+
+          <div class="bar-track">
+            <div id="barFill" class="bar-fill"></div>
+          </div>
+
+          <div class="meta-line">
+            <span id="metaLeft" class="meta-left"></span>
+            <span id="metaRight" class="meta-right"></span>
+          </div>
+        </div>
+
+        <div id="controls" class="controls"></div>
+      </div>
+
+      <div id="targetsBox" class="targets hidden"></div>
+      <div id="errorLine" class="error-line hidden"></div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  // =========================================================================
+  // 1:1 Port of AndroidApp/Loaders.kt (21 morphing gold-gradient animations)
+  // =========================================================================
+  const TAU = Math.PI * 2;
+  const N = 48;
+  const DELAY = 0.35;
+  const CYCLE = 4.5;
+  const TRANS = 1.8;
+
+  const GOLD_LIGHT = "#FFF5BD";
+  const GOLD_MAIN = "#FFD700";
+  const GOLD_DEEP = "#E6B422";
+  const GOLD_DARK = "#B8860B";
+
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+  function wrap180(deg) { return ((((deg % 360) + 540) % 360) - 180); }
+  function smooth(x) { const c = clamp(x, 0, 1); return c * c * (3 - 2 * c); }
+  function wave(p, shift) { return 0.5 + 0.5 * Math.sin(TAU * (p - shift)); }
+
+  function resample(src) {
+    const out = new Float32Array(2 * N);
+    const m = src.length;
+    const cum = new Float32Array(m);
+    for (let i = 1; i < m; i++) {
+      const dx = src[i][0] - src[i - 1][0];
+      const dy = src[i][1] - src[i - 1][1];
+      cum[i] = cum[i - 1] + Math.hypot(dx, dy);
+    }
+    const total = cum[m - 1];
+    let seg = 1;
+    for (let k = 0; k < N; k++) {
+      const target = total * k / (N - 1);
+      while (seg < m - 1 && cum[seg] < target) seg++;
+      const a = src[seg - 1];
+      const b = src[seg];
+      const len = cum[seg] - cum[seg - 1];
+      const f = len <= 1e-6 ? 0 : clamp((target - cum[seg - 1]) / len, 0, 1);
+      out[2 * k] = lerp(a[0], b[0], f);
+      out[2 * k + 1] = lerp(a[1], b[1], f);
+    }
+    return out;
+  }
+
+  class Scene {
+    constructor(cx, cy, r) {
+      this.cx = cx;
+      this.cy = cy;
+      this.r = r;
+      this.items = [];
+    }
+    polar(rad, ang) {
+      return [this.cx + rad * Math.cos(ang), this.cy + rad * Math.sin(ang)];
+    }
+    dot(at, rad, alpha = 1, glow = false) {
+      const pts = new Float32Array(2 * N);
+      for (let i = 0; i < N; i++) {
+        pts[2 * i] = at[0];
+        pts[2 * i + 1] = at[1];
+      }
+      pts[2 * N - 2] += 0.01;
+      this.items.push({
+        pts, width: 2 * Math.max(rad, 0.1), alpha: clamp(alpha, 0, 1),
+        glow, closed: false, isArc: false,
+        cx: 0, cy: 0, arcRad: 0, arcMidDeg: 0, arcSweepDeg: 0
+      });
+    }
+    line(a, b, w, alpha = 1) {
+      const pts = new Float32Array(2 * N);
+      for (let i = 0; i < N; i++) {
+        const f = i / (N - 1);
+        pts[2 * i] = lerp(a[0], b[0], f);
+        pts[2 * i + 1] = lerp(a[1], b[1], f);
+      }
+      this.items.push({
+        pts, width: w, alpha: clamp(alpha, 0, 1),
+        glow: false, closed: false, isArc: false,
+        cx: 0, cy: 0, arcRad: 0, arcMidDeg: 0, arcSweepDeg: 0
+      });
+    }
+    arc(rad, startDeg, sweepDeg, w, alpha = 1) {
+      const pts = new Float32Array(2 * N);
+      for (let i = 0; i < N; i++) {
+        const a = (startDeg + sweepDeg * i / (N - 1)) * TAU / 360;
+        pts[2 * i] = this.cx + rad * Math.cos(a);
+        pts[2 * i + 1] = this.cy + rad * Math.sin(a);
+      }
+      this.items.push({
+        pts, width: w, alpha: clamp(alpha, 0, 1),
+        glow: false, closed: sweepDeg >= 359.9, isArc: true,
+        cx: this.cx, cy: this.cy, arcRad: rad,
+        arcMidDeg: startDeg + sweepDeg * 0.5, arcSweepDeg: sweepDeg
+      });
+    }
+    rrect(at, width, height, corner, rotDeg, w, alpha = 1) {
+      const hw = width / 2, hh = height / 2;
+      const cr = clamp(corner, 0, Math.min(hw, hh));
+      const poly = [[hw, 0], [hw, hh - cr]];
+      const addCorner = (ccx, ccy, from) => {
+        for (let k = 1; k <= 8; k++) {
+          const a = (from + 90 * k / 8) * TAU / 360;
+          poly.push([ccx + cr * Math.cos(a), ccy + cr * Math.sin(a)]);
+        }
+      };
+      addCorner(hw - cr, hh - cr, 0);
+      poly.push([-hw + cr, hh]);
+      addCorner(-hw + cr, hh - cr, 90);
+      poly.push([-hw, -hh + cr]);
+      addCorner(-hw + cr, -hh + cr, 180);
+      poly.push([hw - cr, -hh]);
+      addCorner(hw - cr, -hh + cr, 270);
+      const res = resample(poly);
+      const ra = rotDeg * TAU / 360;
+      const c = Math.cos(ra), s = Math.sin(ra);
+      const pts = new Float32Array(2 * N);
+      for (let i = 0; i < N; i++) {
+        const x = res[2 * i], y = res[2 * i + 1];
+        pts[2 * i] = at[0] + x * c - y * s;
+        pts[2 * i + 1] = at[1] + x * s + y * c;
+      }
+      this.items.push({
+        pts, width: w, alpha: clamp(alpha, 0, 1),
+        glow: false, closed: true, isArc: false,
+        cx: 0, cy: 0, arcRad: 0, arcMidDeg: 0, arcSweepDeg: 0
+      });
+    }
+    square(at, size, alpha = 1) {
+      const sw = size * 0.5;
+      this.rrect(at, size - sw, size - sw, size * 0.05, 0, sw, alpha);
+    }
+    polyline(points, w, alpha = 1) {
+      this.items.push({
+        pts: resample(points), width: w, alpha: clamp(alpha, 0, 1),
+        glow: false, closed: false, isArc: false,
+        cx: 0, cy: 0, arcRad: 0, arcMidDeg: 0, arcSweepDeg: 0
+      });
+    }
+  }
+
+  const a1 = (s, p) => {
+    const sw = s.r * 0.16;
+    s.arc(s.r, 0, 360, sw, 0.14);
+    s.arc(s.r, p * 720, 110 + 80 * Math.sin(p * TAU), sw);
+  };
+  const a2 = (s, p) => {
+    for (let i = 0; i < 8; i++) {
+      const f = (i + 1) / 8;
+      s.dot(s.polar(s.r, p * TAU + i * TAU / 8), s.r * 0.14 * (0.4 + 0.6 * f), f);
+    }
+  };
+  const a3 = (s, p) => {
+    const sw = s.r * 0.15;
+    const s1 = 120 + 55 * Math.sin(p * TAU);
+    const s2 = 120 - 55 * Math.sin(p * TAU);
+    s.arc(s.r * 0.92, p * 720, s1, sw);
+    s.arc(s.r * 0.52, p * 720 + 180 + 35 * Math.sin(p * TAU), s2, sw * 0.9, 0.9);
+  };
+  const a4 = (s, p) => {
+    const w = s.r * 0.26, g = s.r * 0.12;
+    const total = 5 * w + 4 * g;
+    for (let i = 0; i < 5; i++) {
+      const h = s.r * (0.35 + 0.95 * wave(p, i / 5));
+      const x = s.cx - total / 2 + i * (w + g) + w / 2;
+      const half = Math.max(h - w, 0) / 2;
+      s.line([x, s.cy - half], [x, s.cy + half], w);
+    }
+  };
+  const a5 = (s, p) => {
+    for (let i = 0; i < 5; i++) {
+      const y = s.cy - s.r * 0.35 * Math.sin(TAU * (p - i / 5));
+      s.dot([s.cx + (i - 2) * s.r * 0.42, y], s.r * 0.13);
+    }
+  };
+  const a6 = (s, p) => {
+    const sz = s.r * (1.1 + 0.15 * Math.sin(p * TAU));
+    s.rrect([s.cx, s.cy], sz, sz, sz * 0.28, p * 360, s.r * 0.11);
+    const sz2 = sz * 0.55;
+    s.rrect([s.cx, s.cy], sz2, sz2, sz2 * 0.28, -p * 360, s.r * 0.09, 0.72);
+  };
+  const a7 = (s, p) => {
+    const sw = s.r * 0.16;
+    const sweep = 85 + 45 * Math.sin(p * TAU);
+    s.arc(s.r * 0.92, p * 720, sweep, sw);
+    s.arc(s.r * 0.92, p * 720 + 180, sweep, sw, 0.85);
+  };
+  const a8 = (s, p) => {
+    for (let i = 0; i < 14; i++) {
+      const t = i / 14;
+      s.dot(s.polar(s.r * (0.12 + 0.88 * t), p * TAU + t * TAU * 1.5), s.r * 0.11 * (0.4 + t), 0.25 + 0.75 * t);
+    }
+  };
+  const a9 = (s, p) => {
+    const sv = 0.5 + 0.5 * Math.sin(p * TAU);
+    s.dot([s.cx, s.cy], s.r * (0.4 + 0.5 * sv), 1, true);
+    s.arc(s.r, 0, 360, s.r * 0.05, 0.22);
+  };
+  const a10 = (s, p) => {
+    s.dot([s.cx, s.cy], s.r * 0.11);
+    for (let k = 1; k <= 3; k++) {
+      const rr = s.r * (0.3 + 0.28 * (k - 1));
+      s.arc(rr, 0, 360, s.r * 0.03, 0.18);
+      s.dot(s.polar(rr, p * TAU * (4 - k) + k), s.r * 0.10);
+    }
+  };
+  const a11 = (s, p) => {
+    for (let ix = 0; ix < 3; ix++) {
+      for (let iy = 0; iy < 3; iy++) {
+        const sv = wave(p, (ix + iy) / 5);
+        const sq = s.r * 0.4 * (0.4 + 0.6 * sv);
+        s.square([s.cx + (ix - 1) * s.r * 0.65, s.cy + (iy - 1) * s.r * 0.65], sq, 0.3 + 0.7 * sv);
+      }
+    }
+  };
+  const a12 = (s, p) => {
+    s.arc(s.r, 0, 360, s.r * 0.05, 0.18);
+    for (let k = 0; k < 40; k++) {
+      const f = k / 40;
+      s.line([s.cx, s.cy], s.polar(s.r, p * TAU - f * 1.3), s.r * 0.06, (1 - f) * 0.9);
+    }
+  };
+  const a13 = (s, p) => {
+    const rad = s.r * (0.55 + 0.25 * Math.sin(p * TAU * 2));
+    for (let i = 0; i < 3; i++) s.dot(s.polar(rad, p * TAU + i * TAU / 3), s.r * 0.17);
+  };
+  const a14 = (s, p) => {
+    for (let layer = 0; layer < 2; layer++) {
+      const steps = 48;
+      const pts = [];
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const x = s.cx - s.r + 2 * s.r * u;
+        const env = Math.sin(u * Math.PI);
+        const y = s.cy + s.r * 0.45 * env * Math.sin(u * TAU * 1.5 + p * TAU * (1 + layer) * (layer === 0 ? 1 : -1));
+        pts.push([x, y]);
+      }
+      s.polyline(pts, s.r * 0.09, layer === 0 ? 1 : 0.42);
+    }
+  };
+  const a15 = (s, p) => {
+    for (let i = 0; i < 8; i++) {
+      const sv = wave(p, i / 8);
+      s.dot(s.polar(s.r * 0.62, i * TAU / 8), s.r * 0.2 * (0.35 + 0.65 * sv), 0.3 + 0.7 * sv);
+    }
+    s.dot([s.cx, s.cy], s.r * 0.09);
+  };
+  const a16 = (s, p) => {
+    for (let i = 0; i < 12; i++) {
+      const ang = i * TAU / 12 - TAU / 4;
+      const q = ((((i / 12 - p) % 1) + 1) % 1);
+      s.line(s.polar(s.r * 0.6, ang), s.polar(s.r, ang), s.r * 0.12, 0.14 + 0.86 * (1 - q));
+    }
+  };
+  const a17 = (s, p) => {
+    for (let k = 0; k < 26; k++) {
+      const f = k / 26;
+      const t = (p - k * 0.012) * TAU;
+      s.dot([s.cx + s.r * Math.sin(t), s.cy + s.r * 0.5 * Math.sin(2 * t)], s.r * 0.13 * (1 - f * 0.7), 1 - f);
+    }
+  };
+  const a18 = (s, p) => {
+    for (let i = 0; i < 3; i++) {
+      const q = (p + i / 3) % 1;
+      const sz = s.r * 1.4 * q;
+      s.rrect([s.cx, s.cy], sz, sz, sz * 0.15, 45, s.r * 0.08, 1 - q);
+    }
+  };
+  const a19 = (s, p) => {
+    for (let i = 0; i < 12; i++) {
+      const sv = wave(p, i / 12);
+      s.dot(s.polar(s.r * 0.8, i * TAU / 12), s.r * 0.16 * (0.3 + 0.7 * sv), 0.4 + 0.6 * sv);
+    }
+    s.arc(s.r * 0.4, p * 360, 60, s.r * 0.09, 0.62);
+  };
+  const a20 = (s, p) => {
+    s.dot([s.cx, s.cy], s.r * 0.12, 1, true);
+    for (let k = 0; k < 3; k++) {
+      const rr = s.r * (0.34 + 0.28 * k);
+      const wv = wave(p, k / 3);
+      const sweep = 135 + 65 * wv;
+      const startDeg = p * 360 + k * 120 + 25 * Math.sin(TAU * (p - k / 3));
+      s.arc(rr, startDeg, sweep, s.r * 0.10, 0.72 + 0.28 * wv);
+      const headAng = (startDeg + sweep) * TAU / 360;
+      s.dot(s.polar(rr, headAng), s.r * (0.10 + 0.03 * wv));
+    }
+  };
+  const a21 = (s, p) => {
+    const core = wave(p, 0);
+    s.dot([s.cx, s.cy], s.r * (0.11 + 0.05 * core), 1, true);
+    for (let k = 0; k < 3; k++) {
+      const wv = wave(p, k / 3);
+      const rr = s.r * (0.30 + 0.28 * k + 0.05 * Math.sin(TAU * (p - k / 3)));
+      s.arc(rr, 0, 360, s.r * (0.04 + 0.055 * wv), 0.35 + 0.65 * wv);
+      const ang = p * TAU + k * TAU / 3;
+      const dr = s.r * (0.34 + 0.50 * wave(p, (k + 0.5) / 3));
+      s.dot(s.polar(dr, ang), s.r * (0.09 + 0.03 * wv));
+    }
+  };
+
+  const LOADERS = [
+    a20, a21, a1, a7, a3, a13, a2, a8, a17, a5,
+    a4, a14, a16, a12, a15, a19, a10, a9, a11, a6, a18
+  ];
+
+  function centroid(pr) {
+    let sx = 0, sy = 0;
+    for (let i = 0; i < N; i++) { sx += pr.pts[2 * i]; sy += pr.pts[2 * i + 1]; }
+    return [sx / N, sy / N];
+  }
+  function spread(pr, c) {
+    let s = 0;
+    for (let i = 0; i < N; i++) s += Math.hypot(pr.pts[2 * i] - c[0], pr.pts[2 * i + 1] - c[1]);
+    return s / N;
+  }
+  function mapIdx(l, k) {
+    if (l.closed) {
+      const m = N - 1;
+      return !l.rev ? (k + l.shift) % m : ((((l.shift - k) % m) + m) % m);
+    }
+    return l.rev ? N - 1 - k : k;
+  }
+
+  function computePairs(a, b) {
+    const na = a.items.length, nb = b.items.length;
+    const ca = a.items.map(centroid), cb = b.items.map(centroid);
+    const sa = a.items.map((it, i) => spread(it, ca[i]));
+    const sb = b.items.map((it, i) => spread(it, cb[i]));
+
+    const cost = (i, j) => {
+      const pa = a.items[i], pb = b.items[j];
+      if (pa.isArc && pb.isArc) {
+        const dr = Math.abs(pa.arcRad - pb.arcRad);
+        const dw = Math.abs(pa.width - pb.width);
+        const dc = pa.closed !== pb.closed ? a.r * 0.35 : 0;
+        const da = (!pa.closed && !pb.closed) ? Math.abs(wrap180(pa.arcMidDeg - pb.arcMidDeg)) / 180 * a.r * 0.25 : 0;
+        return dr + 0.5 * dw + dc + da;
+      }
+      const typePen = pa.isArc !== pb.isArc ? a.r * 2 : 0;
+      return typePen + Math.hypot(ca[i][0] - cb[j][0], ca[i][1] - cb[j][1]) + 0.6 * Math.abs(sa[i] - sb[j]) + 0.5 * Math.abs(pa.width - pb.width);
+    };
+
+    const edges = [];
+    for (let i = 0; i < na; i++) for (let j = 0; j < nb; j++) edges.push([cost(i, j), i, j]);
+    edges.sort((x, y) => x[0] - y[0]);
+
+    const usedA = new Uint8Array(na), usedB = new Uint8Array(nb);
+    const pairs = [];
+    let left = Math.min(na, nb);
+    for (const e of edges) {
+      if (left === 0) break;
+      if (usedA[e[1]] || usedB[e[2]]) continue;
+      usedA[e[1]] = 1; usedB[e[2]] = 1; left--;
+      pairs.push([e[1], e[2], 1, 1]);
+    }
+    for (let i = 0; i < na; i++) if (!usedA[i]) {
+      let bestJ = 0, bestC = Infinity;
+      for (let j = 0; j < nb; j++) { const c = cost(i, j); if (c < bestC) { bestC = c; bestJ = j; } }
+      pairs.push([i, bestJ, 1, 0]);
+    }
+    for (let j = 0; j < nb; j++) if (!usedB[j]) {
+      let bestI = 0, bestC = Infinity;
+      for (let i = 0; i < na; i++) { const c = cost(i, j); if (c < bestC) { bestC = c; bestI = i; } }
+      pairs.push([bestI, j, 0, 1]);
+    }
+
+    const r = a.r;
+    return pairs.map(pr => {
+      const pa = a.items[pr[0]], pb = b.items[pr[1]];
+      const closed = pa.closed && pb.closed;
+      let bestRev = false, bestShift = 0, best = Infinity;
+      for (const rev of [false, true]) {
+        const shifts = closed ? N - 1 : 1;
+        for (let s = 0; s < shifts; s++) {
+          const probe = { closed, rev, shift: s };
+          let sum = 0;
+          for (let k = 0; k < N; k++) {
+            const j = mapIdx(probe, k);
+            const dx = pa.pts[2 * k] - pb.pts[2 * j];
+            const dy = pa.pts[2 * k + 1] - pb.pts[2 * j + 1];
+            sum += dx * dx + dy * dy;
+          }
+          if (sum < best - 1e-3) { best = sum; bestRev = rev; bestShift = s; }
+        }
+      }
+      const da = clamp(pa.isArc ? pa.arcRad / r : Math.hypot(ca[pr[0]][0] - a.cx, ca[pr[0]][1] - a.cy) / r, 0, 1);
+      const db = clamp(pb.isArc ? pb.arcRad / r : Math.hypot(cb[pr[1]][0] - a.cx, cb[pr[1]][1] - a.cy) / r, 0, 1);
+      return {
+        ia: pr[0], ib: pr[1], aReal: pr[2] === 1, bReal: pr[3] === 1,
+        closed, rev: bestRev, shift: bestShift, delay: DELAY * (da + db) / 2
+      };
+    });
+  }
+
+  function morph(a, b, x, links) {
+    const out = [];
+    for (const l of links) {
+      const pa = a.items[l.ia], pb = b.items[l.ib];
+      const t = smooth((x - l.delay) / (1 - DELAY));
+      const pts = new Float32Array(2 * N);
+      if (pa.isArc && pb.isArc) {
+        const rad = lerp(pa.arcRad, pb.arcRad, t);
+        const sweep = lerp(pa.arcSweepDeg, pb.arcSweepDeg, t);
+        let midDeg;
+        if (pa.closed && pb.closed) midDeg = 0;
+        else if (pa.closed) midDeg = pb.arcMidDeg;
+        else if (pb.closed) midDeg = pa.arcMidDeg;
+        else midDeg = pa.arcMidDeg + wrap180(pb.arcMidDeg - pa.arcMidDeg) * t;
+        const startDeg = midDeg - sweep * 0.5;
+        const cx = lerp(pa.cx, pb.cx, t), cy = lerp(pa.cy, pb.cy, t);
+        for (let k = 0; k < N; k++) {
+          const ang = (startDeg + sweep * k / (N - 1)) * TAU / 360;
+          pts[2 * k] = cx + rad * Math.cos(ang);
+          pts[2 * k + 1] = cy + rad * Math.sin(ang);
+        }
+      } else {
+        for (let k = 0; k < N; k++) {
+          const j = mapIdx(l, k);
+          pts[2 * k] = lerp(pa.pts[2 * k], pb.pts[2 * j], t);
+          pts[2 * k + 1] = lerp(pa.pts[2 * k + 1], pb.pts[2 * j + 1], t);
+        }
+      }
+      const alphaA = l.aReal ? pa.alpha : 0;
+      const alphaB = l.bReal ? pb.alpha : 0;
+      out.push({
+        pts,
+        width: lerp(pa.width, pb.width, t),
+        alpha: lerp(alphaA, alphaB, t),
+        glow: t < 0.5 ? pa.glow : pb.glow
+      });
+    }
+    return out;
+  }
+
+  // =========================================================================
+  // Canvas Renderer + Zero-CPU Idle Loop
+  // =========================================================================
+  const canvas = document.getElementById("loaderCanvas");
+  const ctx = canvas.getContext("2d");
+  const SIZE = 40;
+
+  function setupCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(SIZE * dpr);
+    canvas.height = Math.round(SIZE * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  setupCanvas();
+
+  let rafId = null;
+  let startTime = 0;
+  let loaderOffset = 0;
+  let cachedIdx = -1;
+  let cachedLinks = null;
+  let currentMode = "idle";
+  let modeChangedAt = 0;
+
+  function drawStaticBadge(mode, elapsed) {
+    ctx.clearRect(0, 0, SIZE, SIZE);
+    const cx = SIZE / 2, cy = SIZE / 2, r = SIZE * 0.37;
+    const ease = smooth(elapsed / 0.26);
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    const grad = ctx.createLinearGradient(0, 0, SIZE, SIZE);
+    if (mode === "failed") {
+      grad.addColorStop(0, "#FFB4A8");
+      grad.addColorStop(0.55, "#FF6B57");
+      grad.addColorStop(1, "#C93D2B");
+    } else if (mode === "cancelled") {
+      grad.addColorStop(0, "#C2AF7D");
+      grad.addColorStop(1, "#7A6A42");
+    } else {
+      grad.addColorStop(0, GOLD_LIGHT);
+      grad.addColorStop(0.45, GOLD_MAIN);
+      grad.addColorStop(1, GOLD_DEEP);
+    }
+
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = r * 0.17;
+    ctx.globalAlpha = 0.25 + 0.75 * ease;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + TAU * ease);
+    ctx.stroke();
+
+    ctx.globalAlpha = ease;
+    ctx.lineWidth = r * 0.18;
+    ctx.beginPath();
+    if (mode === "finished") {
+      ctx.moveTo(cx - r * 0.36, cy + r * 0.03);
+      ctx.lineTo(cx - r * 0.07, cy + r * 0.31);
+      ctx.lineTo(cx + r * 0.39, cy - r * 0.25);
+    } else {
+      const d = r * 0.29;
+      ctx.moveTo(cx - d, cy - d);
+      ctx.lineTo(cx + d, cy + d);
+      ctx.moveTo(cx + d, cy - d);
+      ctx.lineTo(cx - d, cy + d);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function renderFrame(now) {
+    rafId = null;
+    if (currentMode === "idle") return;
+
+    if (currentMode !== "active") {
+      const el = (now - modeChangedAt) / 1000;
+      drawStaticBadge(currentMode, el);
+      if (el < 0.30) {
+        rafId = requestAnimationFrame(renderFrame);
+      }
+      return;
+    }
+
+    const t = (now - startTime) / 1000;
+    const idx = Math.floor(t / CYCLE);
+    const local = t - idx * CYCLE;
+    const x = clamp((local - (CYCLE - TRANS)) / TRANS, 0, 1);
+    const intro = clamp(t / 0.38, 0, 1);
+    const p = (t % 2) / 2;
+
+    const cur = (idx + loaderOffset) % LOADERS.length;
+    const next = (idx + loaderOffset + 1) % LOADERS.length;
+
+    const cx = SIZE / 2, cy = SIZE / 2, r = (SIZE / 2) * 0.80;
+    const a = new Scene(cx, cy, r);
+    LOADERS[cur](a, p);
+
+    let prims;
+    if (x <= 0) {
+      prims = a.items;
+    } else {
+      const b = new Scene(cx, cy, r);
+      LOADERS[next](b, p);
+      if (cachedIdx !== idx) {
+        cachedIdx = idx;
+        cachedLinks = computePairs(a, b);
+      }
+      prims = morph(a, b, x, cachedLinks);
+    }
+
+    ctx.clearRect(0, 0, SIZE, SIZE);
+    const linear = ctx.createLinearGradient(0, 0, SIZE, SIZE);
+    linear.addColorStop(0, GOLD_LIGHT);
+    linear.addColorStop(0.4, GOLD_MAIN);
+    linear.addColorStop(0.75, GOLD_DEEP);
+    linear.addColorStop(1, GOLD_DARK);
+
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    for (const pr of prims) {
+      const alpha = clamp(pr.alpha * intro, 0, 1);
+      if (alpha <= 0.004) continue;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = pr.width;
+      if (pr.glow) {
+        const rad = Math.max(pr.width / 2, 0.5);
+        const rg = ctx.createRadialGradient(pr.pts[0], pr.pts[1], 0, pr.pts[0], pr.pts[1], rad);
+        rg.addColorStop(0, GOLD_LIGHT);
+        rg.addColorStop(0.55, GOLD_MAIN);
+        rg.addColorStop(1, GOLD_DARK);
+        ctx.strokeStyle = rg;
+      } else {
+        ctx.strokeStyle = linear;
+      }
+      ctx.beginPath();
+      ctx.moveTo(pr.pts[0], pr.pts[1]);
+      for (let i = 1; i < N; i++) {
+        ctx.lineTo(pr.pts[2 * i], pr.pts[2 * i + 1]);
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    rafId = requestAnimationFrame(renderFrame);
+  }
+
+  function startLoop() {
+    if (rafId === null) rafId = requestAnimationFrame(renderFrame);
+  }
+
+  function stopLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  // =========================================================================
+  // DOM bindings + Python bridge
+  // =========================================================================
+  const pillEl = document.getElementById("pill");
+  const titleEl = document.getElementById("titleText");
+  const routeChipEl = document.getElementById("routeChip");
+  const percentEl = document.getElementById("percentText");
+  const barFillEl = document.getElementById("barFill");
+  const metaLeftEl = document.getElementById("metaLeft");
+  const metaRightEl = document.getElementById("metaRight");
+  const controlsEl = document.getElementById("controls");
+  const targetsBoxEl = document.getElementById("targetsBox");
+  const errorLineEl = document.getElementById("errorLine");
+
+  let lastSessionId = -1;
+  let lastActionSig = "";
+
+  function callApi(name, ...args) {
+    try {
+      if (window.pywebview && window.pywebview.api && typeof window.pywebview.api[name] === "function") {
+        window.pywebview.api[name](...args);
+      }
+    } catch (_) {}
+  }
+
+  pillEl.addEventListener("mouseenter", () => callApi("set_hover", true));
+  pillEl.addEventListener("mouseleave", () => callApi("set_hover", false));
+  document.addEventListener("mouseleave", () => callApi("set_hover", false));
+
+  function escHtml(s) {
+    return String(s || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function renderControls(st) {
+    const sig = [
+      st.status,
+      st.can_cancel ? 1 : 0,
+      st.can_open_folder ? 1 : 0,
+      st.can_retry ? 1 : 0
+    ].join(":");
+    if (sig === lastActionSig) return;
+    lastActionSig = sig;
+    controlsEl.innerHTML = "";
+
+    if (st.status === "active" && st.can_cancel) {
+      const btn = document.createElement("button");
+      btn.className = "icon-btn cancel-btn";
+      btn.title = "Cancel transfer";
+      btn.innerHTML = "&#10005;";
+      btn.addEventListener("click", () => callApi("cancel"));
+      controlsEl.appendChild(btn);
+      return;
+    }
+
+    if (st.status === "finished" && st.can_open_folder) {
+      const openBtn = document.createElement("button");
+      openBtn.className = "pill-btn";
+      openBtn.textContent = "Open";
+      openBtn.title = "Open QuickPushed folder";
+      openBtn.addEventListener("click", () => callApi("open_folder"));
+      controlsEl.appendChild(openBtn);
+      return;
+    }
+
+    if (st.status === "failed") {
+      if (st.can_retry) {
+        const retryBtn = document.createElement("button");
+        retryBtn.className = "pill-btn";
+        retryBtn.textContent = "Retry";
+        retryBtn.addEventListener("click", () => callApi("retry"));
+        controlsEl.appendChild(retryBtn);
+      }
+      const closeBtn = document.createElement("button");
+      closeBtn.className = "icon-btn";
+      closeBtn.title = "Dismiss";
+      closeBtn.innerHTML = "&#10005;";
+      closeBtn.addEventListener("click", () => callApi("dismiss"));
+      controlsEl.appendChild(closeBtn);
+    }
+  }
+
+  function renderTargets(targets) {
+    if (!targets || targets.length <= 1) {
+      targetsBoxEl.classList.add("hidden");
+      return;
+    }
+    targetsBoxEl.classList.remove("hidden");
+    let html = "";
+    for (const t of targets) {
+      const pct = clamp(Math.round(t.percent || 0), 0, 100);
+      const isFailed = t.status === "failed";
+      const isDone = t.status === "finished";
+      let meta = `${pct}%`;
+      if (isDone) meta = "✓";
+      else if (isFailed) meta = "Err";
+      else if (t.status === "cancelled") meta = "—";
+      html += `
+        <div class="t-pill">
+          <span class="t-name">${escHtml(t.label)}</span>
+          <div class="t-track">
+            <div class="t-fill${isFailed ? " failed" : ""}" style="width:${isFailed ? 100 : pct}%"></div>
+          </div>
+          <span class="t-meta${isDone ? " done" : (isFailed ? " failed" : "")}">${escHtml(meta)}</span>
+        </div>
+      `;
+    }
+    targetsBoxEl.innerHTML = html;
+  }
+
+  window.qpCollapse = function() {
+    pillEl.classList.add("collapsing");
+  };
+
+  window.qpSetIdle = function(isIdle) {
+    if (isIdle) {
+      currentMode = "idle";
+      stopLoop();
+      pillEl.classList.remove("collapsing");
+      document.body.classList.add("idle");
+      ctx.clearRect(0, 0, SIZE, SIZE);
+    } else {
+      pillEl.classList.remove("collapsing");
+      document.body.classList.remove("idle");
+    }
+  };
+
+  window.qpUpdate = function(st) {
+    document.body.classList.remove("idle");
+    pillEl.classList.remove("collapsing");
+
+    if (st.session_id !== lastSessionId) {
+      lastSessionId = st.session_id;
+      startTime = performance.now();
+      cachedIdx = -1;
+      cachedLinks = null;
+      loaderOffset = (st.session_id * 3) % LOADERS.length;
+    }
+
+    titleEl.textContent = st.pill_title || st.title || "QuickPush";
+
+    if (st.route) {
+      routeChipEl.textContent = st.route;
+      routeChipEl.classList.remove("hidden");
+    } else {
+      routeChipEl.classList.add("hidden");
+    }
+
+    const prevMode = currentMode;
+    currentMode = st.status || "active";
+    if (currentMode !== prevMode) {
+      modeChangedAt = performance.now();
+    }
+
+    const hasTargets = st.targets && st.targets.length > 1;
+    const hasError = Boolean(st.error);
+    pillEl.classList.toggle("expanded", hasTargets || hasError);
+    pillEl.classList.toggle("state-finished", currentMode === "finished");
+    pillEl.classList.toggle("state-failed", currentMode === "failed");
+    pillEl.classList.toggle("state-cancelled", currentMode === "cancelled");
+
+    if (currentMode === "failed") {
+      percentEl.textContent = "Failed";
+    } else if (currentMode === "cancelled") {
+      percentEl.textContent = "Cancelled";
+    } else {
+      const pct = clamp(Math.round(st.percent || 0), 0, 100);
+      percentEl.textContent = `${pct}%`;
+    }
+
+    if (st.indeterminate && currentMode === "active") {
+      barFillEl.classList.add("indeterminate");
+    } else {
+      barFillEl.classList.remove("indeterminate");
+      const pct = currentMode === "finished" ? 100 : clamp(st.percent || 0, 0, 100);
+      barFillEl.style.width = `${pct}%`;
+    }
+
+    metaLeftEl.textContent = st.meta_left || st.secondary_text || "";
+    metaRightEl.textContent = st.meta_right || st.primary_text || "";
+
+    renderTargets(st.targets);
+
+    if (hasError) {
+      errorLineEl.textContent = st.error;
+      errorLineEl.classList.remove("hidden");
+    } else {
+      errorLineEl.textContent = "";
+      errorLineEl.classList.add("hidden");
+    }
+
+    renderControls(st);
+    startLoop();
+  };
+})();
+</script>
+</body>
+</html>
